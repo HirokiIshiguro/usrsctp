@@ -227,6 +227,11 @@ clust_constructor_dup(caddr_t m_clust, struct mbuf* m)
 		/*refcnt = (u_int *)umem_cache_alloc(zone_ext_refcnt, UMEM_DEFAULT);*/
 	}
 #endif
+	if (refcnt == NULL) {
+		/* Without M_EXT: the caller has no cluster. */
+		SCTP_ZONE_FREE(zone_clust, m_clust);
+		return;
+	}
 	*refcnt = 1;
 	m->m_ext.ext_buf = (caddr_t)m_clust;
 	m->m_data = m->m_ext.ext_buf;
@@ -276,6 +281,10 @@ m_clget(struct mbuf *m, int how)
 		/* if (NULL == mclust_ret) { */
 		SCTPDBG(SCTP_DEBUG_USR, "Memory allocation failure in %s\n", __func__);
 		/* } */
+		if (mclust_ret == NULL) {
+			/* Without M_EXT: the caller has no cluster. */
+			return;
+		}
 	}
 
 #if USING_MBUF_CONSTRUCTOR
@@ -312,7 +321,13 @@ m_getm2(struct mbuf *m, int len, int how, short type, int flags, int allonebuf)
 	while (len > 0) {
 		if ((!allonebuf && len >= MCLBYTES) || (len > (int)(((mbuf_threshold - 1) * MLEN) + MHLEN))) {
 			mb = m_gethdr(how, type);
-			MCLGET(mb, how);
+			if (mb != NULL) {
+				MCLGET(mb, how);
+				if ((mb->m_flags & M_EXT) == 0) {
+					m_freem(mb);
+					mb = NULL;
+				}
+			}
 			size = MCLBYTES;
 			/* SCTP_BUF_LEN(mb) = MCLBYTES; */
 		} else if (flags & M_PKTHDR) {

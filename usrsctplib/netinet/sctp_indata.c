@@ -556,7 +556,13 @@ sctp_queue_data_to_stream(struct sctp_tcb *stcb,
 	asoc->size_on_all_streams += control->length;
 	sctp_ucount_incr(asoc->cnt_on_all_streams);
 	nxt_todel = strm->last_mid_delivered + 1;
-	if (SCTP_MID_EQ(asoc->idata_supported, nxt_todel, control->mid)) {
+	/*
+	 * Not while the message before it is delivered in parts: its number
+	 * counts as delivered since the first part. This one waits in the queue,
+	 * and sctp_deliver_reasm_check() goes on with it after the last part.
+	 */
+	if (SCTP_MID_EQ(asoc->idata_supported, nxt_todel, control->mid) &&
+	    (strm->pd_api_started == 0)) {
 #if defined(__APPLE__) && !defined(__Userspace__)
 		struct socket *so;
 
